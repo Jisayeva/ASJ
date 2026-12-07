@@ -1,0 +1,21 @@
+# ======================================
+# Github'a Yuklenmeyecek Dosyalar
+# ======================================
+
+# Derleme sirasinda olusan dosyalari
+*.o
+*.out
+*.exe
+*.a
+*.so
+
+# Derleme klasorleri
+/build/
+/bin/
+
+# Program calisirken olusan log dosyalari
+*.log
+
+# Isletim sisteminin otomatik olusturdugu dosyalar
+.DS_Store 
+Thumbs.db
