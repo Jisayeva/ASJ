@@ -127,6 +127,10 @@ static void sonuclari_yazdir(const ThreadBilgi bilgiler[], int thread_sayisi,
 }
 
 int main(int argc, char *argv[]) {
+    /* make runN çıktıyı tee'ye aktarırken printf tamponlanır; kilitlenmede erken
+       çıkışta son loglar kaybolmasın diye her satır hemen yazdırılır */
+    setvbuf(stdout, NULL, _IOLBF, 0);
+
     /* Config dosyası ilk argüman olarak verilmeli (Makefile: make run1 ... run5) */
     if (argc < 2) {
         kullanim_yazdir(argv[0]);
@@ -175,6 +179,7 @@ int main(int argc, char *argv[]) {
         bilgi->ayar = &cfg.threadler[i];
         bilgi->girdi = tampon_bul(tamponlar, &cfg, cfg.threadler[i].girdi_tampon);
         bilgi->cikti = tampon_bul(tamponlar, &cfg, cfg.threadler[i].cikti_tampon);
+        bilgi->deadlock_modu = cfg.deadlock_modu;
 
         /* Üretici yazacağı, tüketici ve işleyici okuyacağı tampona ihtiyaç duyar */
         int uretici_mi = (bilgi->ayar->tur == THREAD_URETICI);
@@ -196,6 +201,7 @@ int main(int argc, char *argv[]) {
     /* 4) Çalışma süresi boyunca bekle; kilitlenme tespit edilirse erken bitir */
     double baslangic_ms = thread_zaman_ms();
     double calisma_suresi_ms = cfg.sure_sn * 1000.0;
+    int kilitlenme_oldu = 0;
 
     if (baslatma_basarili) {
         while (thread_zaman_ms() - baslangic_ms < calisma_suresi_ms) {
@@ -203,23 +209,34 @@ int main(int argc, char *argv[]) {
 
             if (deadlock_basladi && deadlock_tespit_edildi()) {
                 printf("\nKilitlenme tespit edildi, program erken sonlandiriliyor.\n");
+                kilitlenme_oldu = 1;
                 break;
             }
         }
     }
     double gecen_sure_sn = (thread_zaman_ms() - baslangic_ms) / 1000.0;
 
-    /* 5) Thread'lere durmalarını bildir, tamponları kapat ve bitmelerini bekle */
+    /* 5) Kapanış sırası: thread'leri durdur -> tamponları kapat ->
+          kilitlenme takibini durdur -> thread'lerin bitmesini bekle */
     thread_durdur();
 
-    /* Tamponlar kapatılınca dolu/boş tamponda bekleyen thread'ler uyanır,
-       -1 alır ve döngüden çıkar */
-    for (int i = 0; i < olusan_tampon; i++) {
-        buffer_kapat(&tamponlar[i]);
+    /* buffer_kapat tamponun kilidini alır; kilitlenmede bu kilitler thread'lerde
+       kaldığı için main de takılırdı. Bu durumda tamponlar kapatılmaz,
+       takılı thread'leri aşağıdaki süre sınırlı bekleme yakalar */
+    if (!kilitlenme_oldu && cfg.deadlock_modu == 0) {
+        for (int i = 0; i < olusan_tampon; i++) {
+            buffer_kapat(&tamponlar[i]);
+        }
     }
 
-    /* Kilitlenmede (ör. Deney 3) mutex bekleyen thread'ler buffer_kapat ile uyanamaz;
-       program asılı kalmasın diye pthread_join yerine süre sınırlı bekleme kullanılır */
+    /* Kapanışta bekleyen thread'ler yanlışlıkla kilitlenme sayılmasın diye
+       takip, thread'ler beklenmeden önce durdurulur */
+    if (deadlock_basladi) {
+        deadlock_durdur();
+    }
+
+    /* Kilitlenmede mutex bekleyen thread'ler uyanamaz; program asılı kalmasın
+       diye pthread_join yerine süre sınırlı bekleme kullanılır */
     struct timespec son_bekleme_zamani;
     clock_gettime(CLOCK_REALTIME, &son_bekleme_zamani);
     son_bekleme_zamani.tv_sec += THREAD_BITIS_BEKLEME_SN;
@@ -235,13 +252,8 @@ int main(int argc, char *argv[]) {
     /* 6) Performans sonuçlarını yazdır */
     sonuclari_yazdir(bilgiler, olusan_thread, gecen_sure_sn, bitmeyen_thread);
 
-    /* 7) Kaynakları serbest bırak */
-    if (deadlock_basladi) {
-        deadlock_durdur();
-    }
-
-    /* Bloke kalan thread varken semaforları yok etmek tanımsız davranıştır;
-       bu durumda tamponlar temizlenmez, bellek program bitince geri alınır */
+    /* 7) Kaynakları serbest bırak. Bloke kalan thread varken semaforları yok etmek
+       tanımsız davranıştır; bu durumda tamponlar temizlenmez, bellek program bitince geri alınır */
     if (bitmeyen_thread == 0) {
         for (int i = 0; i < olusan_tampon; i++) {
             buffer_temizle(&tamponlar[i]);
