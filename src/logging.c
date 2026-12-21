@@ -1,3 +1,4 @@
+#define _POSIX_C_SOURCE 200809L
 #include "logging.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -11,8 +12,12 @@ static FILE *log_dosyasi = NULL;
 /* O anki zamanı HH:MM:SS biçiminde metne çeviren yardımcı fonksiyon */
 static void zaman_damgasi_al(char *tampon, size_t boyut) {
     time_t simdi = time(NULL);
-    struct tm *zaman_bilgisi = localtime(&simdi);
-    strftime(tampon, boyut, "%H:%M:%S", zaman_bilgisi);
+    struct tm zaman_bilgisi;
+    if (localtime_r(&simdi, &zaman_bilgisi) != NULL) {
+        strftime(tampon, boyut, "%H:%M:%S", &zaman_bilgisi);
+    } else {
+        snprintf(tampon, boyut, "00:00:00");
+    }
 }
 
 /* Loglama alt sistemini başlatır; dosya yolu verilirse dosyayı açar */
@@ -30,9 +35,9 @@ void log_baslat(const char *dosya_yolu) {
 /* Üreticinin tampona veri eklemesini loglar */
 void log_uretim(const char *thread_id, const char *tampon_adi, int deger) {
     char zaman[16];
-    zaman_damgasi_al(zaman, sizeof(zaman));
 
     pthread_mutex_lock(&log_kilidi);
+    zaman_damgasi_al(zaman, sizeof(zaman));
     printf("[%s] [URETIM] Is parcacigi %s -> %s tamponuna %d degerini ekledi.\n",
            zaman, thread_id, tampon_adi, deger);
     if (log_dosyasi != NULL) {
@@ -46,9 +51,9 @@ void log_uretim(const char *thread_id, const char *tampon_adi, int deger) {
 /* Tüketicinin tampondan veri almasını loglar */
 void log_tuketim(const char *thread_id, const char *tampon_adi, int deger) {
     char zaman[16];
-    zaman_damgasi_al(zaman, sizeof(zaman));
 
     pthread_mutex_lock(&log_kilidi);
+    zaman_damgasi_al(zaman, sizeof(zaman));
     printf("[%s] [TUKETIM] Is parcacigi %s <- %s tamponundan %d degerini tuketti.\n",
            zaman, thread_id, tampon_adi, deger);
     if (log_dosyasi != NULL) {
@@ -62,9 +67,9 @@ void log_tuketim(const char *thread_id, const char *tampon_adi, int deger) {
 /* Kilit alma, bekleme ve bırakma olaylarını loglar */
 void log_kilit_olayi(const char *thread_id, const char *kaynak_adi, const char *durum) {
     char zaman[16];
-    zaman_damgasi_al(zaman, sizeof(zaman));
 
     pthread_mutex_lock(&log_kilidi);
+    zaman_damgasi_al(zaman, sizeof(zaman));
     printf("[%s] [SENKRONIZASYON] Is parcacigi %s, %s kilidini %s.\n",
            zaman, thread_id, kaynak_adi, durum);
     if (log_dosyasi != NULL) {
@@ -78,9 +83,9 @@ void log_kilit_olayi(const char *thread_id, const char *kaynak_adi, const char *
 /* Kilitlenme (Deadlock) tespit edildiğinde uyarı basar */
 void log_deadlock(const char *mesaj) {
     char zaman[16];
-    zaman_damgasi_al(zaman, sizeof(zaman));
 
     pthread_mutex_lock(&log_kilidi);
+    zaman_damgasi_al(zaman, sizeof(zaman));
     printf("[%s] [DEADLOCK UYARISI] %s\n", zaman, mesaj);
     if (log_dosyasi != NULL) {
         fprintf(log_dosyasi, "[%s] [DEADLOCK UYARISI] %s\n", zaman, mesaj);

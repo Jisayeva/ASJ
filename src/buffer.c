@@ -24,6 +24,7 @@ int buffer_baslat(BoundedBuffer *buf, const char *ad, int kapasite) {
     buf->bas = 0;
     buf->son = 0;
     buf->eleman_sayisi = 0;
+    buf->kapali = false;
 
     /* Mutex ve semaforların başlatılması */
     pthread_mutex_init(&buf->kilit, NULL);
@@ -33,15 +34,31 @@ int buffer_baslat(BoundedBuffer *buf, const char *ad, int kapasite) {
     return 0;
 }
 
-/* Tampona yeni veri ekler; tampon doluysa yer açılana kadar bekler */
-void buffer_ekle(BoundedBuffer *buf, int deger, const char *thread_id) {
-    if (buf == NULL) return;
+/* Tampona yeni veri ekler; tampon doluysa bekler, kapalıysa -1 döner */
+int buffer_ekle(BoundedBuffer *buf, int deger, const char *thread_id) {
+    if (buf == NULL) return -1;
+
+    /* Tampon zaten kapatıldıysa hiç beklemeden çık */
+    pthread_mutex_lock(&buf->kilit);
+    bool kapali_mi = buf->kapali;
+    pthread_mutex_unlock(&buf->kilit);
+    if (kapali_mi) {
+        return -1;
+    }
 
     /* Boş yer yoksa üretici burada bloke olur ve bekler */
     sem_wait(&buf->bos_yer);
 
     /* Kritik bölgeye giriş: tampon dizisini koru */
     guvenli_mutex_kilitle(&buf->kilit, thread_id, buf->ad);
+
+    /* Uyanınca tamponun kapanıp kapanmadığını tekrar kontrol et */
+    if (buf->kapali) {
+        guvenli_mutex_coz(&buf->kilit, thread_id, buf->ad);
+        /* Bekleyen diğer üreticilerin de uyanması için sinyali ilet */
+        sem_post(&buf->bos_yer);
+        return -1;
+    }
 
     buf->veri[buf->son] = deger;
     buf->son = (buf->son + 1) % buf->kapasite;
@@ -54,17 +71,34 @@ void buffer_ekle(BoundedBuffer *buf, int deger, const char *thread_id) {
 
     /* Tüketicilere tamponda yeni veri olduğunu bildir */
     sem_post(&buf->dolu_yer);
+    return 0;
 }
 
-/* Tampondan veri çıkarır ve siler; tampon boşsa veri gelene kadar bekler */
+/* Tampondan veri çıkarır; tampon boşsa bekler, kapalıysa -1 döner */
 int buffer_cikar(BoundedBuffer *buf, const char *thread_id) {
     if (buf == NULL) return -1;
+
+    /* Tampon zaten kapatıldıysa hiç beklemeden çık */
+    pthread_mutex_lock(&buf->kilit);
+    bool kapali_mi = buf->kapali;
+    pthread_mutex_unlock(&buf->kilit);
+    if (kapali_mi) {
+        return -1;
+    }
 
     /* Tamponda veri yoksa tüketici burada bloke olur ve bekler */
     sem_wait(&buf->dolu_yer);
 
     /* Kritik bölgeye giriş: tampon dizisini koru */
     guvenli_mutex_kilitle(&buf->kilit, thread_id, buf->ad);
+
+    /* Uyanınca tamponun kapanıp kapanmadığını tekrar kontrol et */
+    if (buf->kapali) {
+        guvenli_mutex_coz(&buf->kilit, thread_id, buf->ad);
+        /* Bekleyen diğer tüketicilerin de uyanması için sinyali ilet */
+        sem_post(&buf->dolu_yer);
+        return -1;
+    }
 
     int alinan_deger = buf->veri[buf->bas];
     buf->veri[buf->bas] = 0; /* Tüketilen veriyi tampondan temizle */
@@ -109,4 +143,17 @@ void buffer_temizle(BoundedBuffer *buf) {
     pthread_mutex_destroy(&buf->kilit);
     sem_destroy(&buf->bos_yer);
     sem_destroy(&buf->dolu_yer);
+}
+
+/* Tamponu kapatır ve semaforlarda bekleyen iş parçacıklarını uyandırır */
+void buffer_kapat(BoundedBuffer *buf) {
+    if (buf == NULL) return;
+
+    pthread_mutex_lock(&buf->kilit);
+    buf->kapali = true;
+    pthread_mutex_unlock(&buf->kilit);
+
+    /* Uyanan thread'ler zincirleme olarak diğer bekleyenleri de uyandırır */
+    sem_post(&buf->bos_yer);
+    sem_post(&buf->dolu_yer);
 }
