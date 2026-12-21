@@ -23,14 +23,24 @@ void *tuketici_calis(void *parametre) {
         int deger = buffer_cikar(bilgi->girdi, bilgi->ayar->id);
         double bekleme_ms = thread_zaman_ms() - baslangic;
 
+        /* Tampon kapatıldıysa (süre doldu) -1 döner, döngüden çık */
+        if (deger < 0) {
+            break;
+        }
+
         /* Alınan veri üzerinde hesaplama yapılıyormuş gibi aralık kadar bekle */
         nanosleep(&aralik, NULL);
 
         /* İşleyici, işlediği veriyi çıkış tamponuna ekler (süre dolmadıysa) */
         if (isleyici_mi && thread_calisiyor_mu()) {
             baslangic = thread_zaman_ms();
-            buffer_ekle(bilgi->cikti, deger, bilgi->ayar->id);
+            int sonuc = buffer_ekle(bilgi->cikti, deger, bilgi->ayar->id);
             bekleme_ms += thread_zaman_ms() - baslangic;
+
+            /* Çıkış tamponu kapatıldıysa aktarma yapılamadı, döngüden çık */
+            if (sonuc != 0) {
+                break;
+            }
         }
 
         /* Okuma ve (varsa) yazma beklemeleri tek bir işlem olarak kaydedilir */
