@@ -1,6 +1,7 @@
 #include "buffer.h"
 #include "synchronization.h"
 #include "logging.h"
+#include "deadlock.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -47,7 +48,10 @@ int buffer_ekle(BoundedBuffer *buf, int deger, const char *thread_id) {
     }
 
     /* Boş yer yoksa üretici burada bloke olur ve bekler */
+    deadlock_tampon_bekleme_basladi(thread_id, buf->ad, BEKLEME_TAMPON_DOLU);
     sem_wait(&buf->bos_yer);
+    deadlock_tampon_bekleme_bitti(thread_id);
+
 
     /* Kritik bölgeye giriş: tampon dizisini koru */
     guvenli_mutex_kilitle(&buf->kilit, thread_id, buf->ad);
@@ -87,7 +91,10 @@ int buffer_cikar(BoundedBuffer *buf, const char *thread_id) {
     }
 
     /* Tamponda veri yoksa tüketici burada bloke olur ve bekler */
+    deadlock_tampon_bekleme_basladi(thread_id, buf->ad, BEKLEME_TAMPON_BOS);
     sem_wait(&buf->dolu_yer);
+    deadlock_tampon_bekleme_bitti(thread_id);
+
 
     /* Kritik bölgeye giriş: tampon dizisini koru */
     guvenli_mutex_kilitle(&buf->kilit, thread_id, buf->ad);
