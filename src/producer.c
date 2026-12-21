@@ -62,13 +62,18 @@ void *uretici_calis(void *parametre) {
             break;
         }
 
-        /* 1-1000 arası pozitif bir tamsayı üret */
+        /* 1-1000 arası pozitif tamsayı üret; tamponun -1 (kapalı) dönüşüyle karışmaz */
         int deger = rand_r(&tohum) % 1000 + 1;
 
         /* Tampon doluysa buffer_ekle içinde beklenir; bu süreyi ölçüyoruz */
         double baslangic = thread_zaman_ms();
-        buffer_ekle(bilgi->cikti, deger, bilgi->ayar->id);
+        int sonuc = buffer_ekle(bilgi->cikti, deger, bilgi->ayar->id);
         double bitis = thread_zaman_ms();
+
+        /* Tampon kapatıldıysa (süre doldu) veri eklenmemiştir, döngüden çık */
+        if (sonuc != 0) {
+            break;
+        }
 
         thread_istatistik_ekle(&bilgi->istatistik, bitis - baslangic);
     }

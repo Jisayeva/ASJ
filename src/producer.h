@@ -29,6 +29,7 @@ typedef struct {
     const ThreadAyar *ayar;      /* Config'ten gelen ayar (id, tür, aralık) */
     BoundedBuffer *girdi;        /* Okunan tampon, üreticide NULL */
     BoundedBuffer *cikti;        /* Yazılan tampon, tüketicide NULL */
+    int deadlock_modu;           /* 1 ise Deney 3 için işleyici kilitleri sırayla alır */
     ThreadIstatistik istatistik; /* Thread'in ölçümleri, thread bitince main okur */
 } ThreadBilgi;
 
