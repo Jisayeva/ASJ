@@ -1,21 +1,37 @@
 # ======================================
-# Github'a Yuklenmeyecek Dosyalar
+# GitHub'a Yuklenmeyecek Dosyalar
 # ======================================
 
-# Derleme sirasinda olusan dosyalari
+# Derleme sirasinda olusan dosyalar
+# (*.d: Makefile'in urettigi header bagimlilik dosyalari)
 *.o
+*.d
 *.out
 *.exe
 *.a
 *.so
 
-# Derleme klasorleri
+# Derleme klasorleri (make ile yeniden uretilir)
 /build/
 /bin/
 
 # Program calisirken olusan log dosyalari
 *.log
+# NOT: logs/ altindaki deneyN_cikti.txt dosyalari teslimde istenen terminal
+# ciktisidir, bu yuzden logs/ klasoru bilerek ignore EDILMEDI.
+
+# Hata ayiklama sirasinda olusan dosyalar
+core
+core.*
+
+# Editor ve IDE dosyalari
+.vscode/
+.vs/
+.idea/
+*.swp
+*~
 
 # Isletim sisteminin otomatik olusturdugu dosyalar
-.DS_Store 
+.DS_Store
 Thumbs.db
+Desktop.ini
