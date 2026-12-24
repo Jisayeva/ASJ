@@ -39,14 +39,6 @@ int buffer_baslat(BoundedBuffer *buf, const char *ad, int kapasite) {
 int buffer_ekle(BoundedBuffer *buf, int deger, const char *thread_id) {
     if (buf == NULL) return -1;
 
-    /* Tampon zaten kapatıldıysa hiç beklemeden çık */
-    pthread_mutex_lock(&buf->kilit);
-    bool kapali_mi = buf->kapali;
-    pthread_mutex_unlock(&buf->kilit);
-    if (kapali_mi) {
-        return -1;
-    }
-
     /* Boş yer yoksa üretici burada bloke olur ve bekler */
     deadlock_tampon_bekleme_basladi(thread_id, buf->ad, BEKLEME_TAMPON_DOLU);
     sem_wait(&buf->bos_yer);
@@ -81,14 +73,6 @@ int buffer_ekle(BoundedBuffer *buf, int deger, const char *thread_id) {
 /* Tampondan veri çıkarır; tampon boşsa bekler, kapalıysa -1 döner */
 int buffer_cikar(BoundedBuffer *buf, const char *thread_id) {
     if (buf == NULL) return -1;
-
-    /* Tampon zaten kapatıldıysa hiç beklemeden çık */
-    pthread_mutex_lock(&buf->kilit);
-    bool kapali_mi = buf->kapali;
-    pthread_mutex_unlock(&buf->kilit);
-    if (kapali_mi) {
-        return -1;
-    }
 
     /* Tamponda veri yoksa tüketici burada bloke olur ve bekler */
     deadlock_tampon_bekleme_basladi(thread_id, buf->ad, BEKLEME_TAMPON_BOS);
